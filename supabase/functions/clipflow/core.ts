@@ -73,7 +73,7 @@ function clipView(c: any, storage: Storage) {
 
 async function decide(sql: Sql, ids: number[], status: "approved" | "rejected") {
   const rows = await sql(
-    "update clips set status=$1, decided_at=now() where id in (select (jsonb_array_elements_text($2::jsonb))::int) and status in ('review','approved','rejected') returning id",
+    "update clips set status=$1, decided_at=now() where id in (select (jsonb_array_elements_text(($2::text)::jsonb))::int) and status in ('review','approved','rejected') returning id",
     [status, JSON.stringify(ids.map(Number))]);
   const done = rows.map((r) => r.id);
   return { [status]: done, skipped: ids.filter((i) => !done.includes(i)) };
@@ -90,7 +90,7 @@ async function statusReport(d: Deps) {
     sources: Object.fromEntries(src.map((r) => [r.status, r.n])),
     channels: JSON.parse(await setting(d.sql, "channels", "{}")),
     slots: await setting(d.sql, "slots"), slot_timezone: await setting(d.sql, "slot_timezone"),
-    review_page: d.reviewPage ?? null,
+    review_page: d.reviewPage ?? ((await setting(d.sql, "review_page")) || null),
     worker_last_seen: (await setting(d.sql, "worker_seen")) || "never",
   };
 }
@@ -164,7 +164,7 @@ export const TOOLS: Record<string, Tool> = {
     },
     required: ["source_id", "picks"],
     run: async (a, { sql }) => {
-      const r = await sql("update sources set picks=$1::jsonb, status='picked', claimed_at=null where id=$2 and status='needs_picks' returning id",
+      const r = await sql("update sources set picks=($1::text)::jsonb, status='picked', claimed_at=null where id=$2 and status='needs_picks' returning id",
         [JSON.stringify(a.picks), a.source_id]);
       return r.length ? { saved: a.picks.length, note: "the worker renders them on its next run" } : { error: "source is not waiting for picks" };
     },
@@ -286,7 +286,7 @@ const ACTIONS: Record<string, (b: any, d: Deps) => Promise<unknown>> = {
       words: s.status === "picked" ? s.words : null, picks: s.picks, campaign: c.name, brief: c.brief } };
   },
   async save_transcript(b, { sql }) {
-    await sql("update sources set words=$1::jsonb, title=$2, status='needs_picks', claimed_at=null where id=$3",
+    await sql("update sources set words=($1::text)::jsonb, title=$2, status='needs_picks', claimed_at=null where id=$3",
       [JSON.stringify(b.words), String(b.title ?? "").slice(0, 300), b.source_id]);
     return { ok: true };
   },
@@ -351,7 +351,7 @@ const ACTIONS: Record<string, (b: any, d: Deps) => Promise<unknown>> = {
        limit 50`);
     if (rows.length) {
       await storage.remove(rows.flatMap((r) => [r.file, r.cover].filter(Boolean)));
-      await sql("update clips set purged=true where id in (select (jsonb_array_elements_text($1::jsonb))::int)", [JSON.stringify(rows.map((r) => r.id))]);
+      await sql("update clips set purged=true where id in (select (jsonb_array_elements_text(($1::text)::jsonb))::int)", [JSON.stringify(rows.map((r) => r.id))]);
     }
     return { purged: rows.length };
   },
