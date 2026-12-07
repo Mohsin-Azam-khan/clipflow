@@ -174,9 +174,15 @@ def make_clips():
 
 
 def main():
-    if not API or not SECRET:
-        sys.exit("CLIPFLOW_URL and CLIPFLOW_SECRET must be set")
     cmd = sys.argv[1] if len(sys.argv) > 1 else "peek"
+    if not API or not SECRET:
+        # Not set up yet: finish quietly so the hourly run does not report a failure.
+        print("CLIPFLOW_SECRET is not set in this repository's secrets yet; nothing to do")
+        out = os.environ.get("GITHUB_OUTPUT")
+        if out and cmd == "peek":
+            with open(out, "a") as f:
+                f.write("jobs=false\npost=false\n")
+        return
     if cmd == "peek":
         state = api("peek")
         print("peek:", state)

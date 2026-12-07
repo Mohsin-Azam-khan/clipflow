@@ -25,7 +25,7 @@ Built to run on free tiers.
 ## Setup
 1. Supabase: run `schema.sql`, create a public storage bucket named `clips`, deploy the function
    with JWT verification off, and add a `connector_secret` row to `settings`.
-2. GitHub repo variable `CLIPFLOW_URL` = `https://<project-ref>.supabase.co/functions/v1/clipflow`
+2. Set `CLIPFLOW_URL` in `.github/workflows/clipflow.yml` to `https://<project-ref>.supabase.co/functions/v1/clipflow`
 3. GitHub repo secrets: `CLIPFLOW_SECRET` (same value as `connector_secret`), `BUFFER_API_KEY`,
    and optionally `ANTHROPIC_API_KEY`.
 4. Connector URL for Claude: `CLIPFLOW_URL/mcp/<secret>`

@@ -13,13 +13,11 @@ permissions:
   contents: read
 
 env:
-  CLIPFLOW_URL: ${{ vars.CLIPFLOW_URL }}
+  CLIPFLOW_URL: https://vqiadgmaquarrcxzxdyy.supabase.co/functions/v1/clipflow
   CLIPFLOW_SECRET: ${{ secrets.CLIPFLOW_SECRET }}
 
 jobs:
   run:
-    # Does nothing until the service address is configured
-    if: vars.CLIPFLOW_URL != ''
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
