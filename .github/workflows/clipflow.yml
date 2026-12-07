@@ -18,6 +18,8 @@ env:
 
 jobs:
   run:
+    # Does nothing until the service address is configured
+    if: vars.CLIPFLOW_URL != ''
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
