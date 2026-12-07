@@ -1,0 +1,49 @@
+name: clipflow
+
+on:
+  schedule:
+    - cron: "7 * * * *"      # hourly
+  workflow_dispatch:
+
+concurrency:
+  group: clipflow
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CLIPFLOW_URL: ${{ vars.CLIPFLOW_URL }}
+  CLIPFLOW_SECRET: ${{ secrets.CLIPFLOW_SECRET }}
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Anything to do?
+        id: peek
+        run: python worker/run.py peek
+
+      - name: Post a due clip
+        if: steps.peek.outputs.post == 'true'
+        env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+        run: python worker/run.py post
+
+      - name: Install video tools
+        if: steps.peek.outputs.jobs == 'true'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+          pip install -q -r worker/requirements.txt
+
+      - name: Make clips
+        if: steps.peek.outputs.jobs == 'true'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: python worker/run.py clips

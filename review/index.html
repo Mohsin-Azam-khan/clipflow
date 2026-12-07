@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Clips to review</title>
+<style>
+  body{font-family:system-ui,sans-serif;margin:0;background:#111;color:#eee}
+  h1{font-size:18px;padding:14px;margin:0}
+  .c{border-top:1px solid #333;padding:14px;max-width:520px;margin:auto}
+  video{width:100%;max-height:70vh;background:#000;border-radius:10px}
+  p{margin:8px 0;font-size:14px;color:#bbb} b{color:#fff}
+  .row{display:flex;gap:10px}
+  button{flex:1;padding:14px;font-size:16px;border:0;border-radius:10px;color:#fff}
+  .y{background:#1a8f4a}.n{background:#a33} button:disabled{opacity:.5}
+</style>
+<h1 id="head">Loading</h1>
+<div id="list"></div>
+<script>
+// The address of the Clipflow function. The secret comes from the part of the link after #.
+const API = "__CLIPFLOW_URL__";
+const secret = location.hash.slice(1);
+const head = document.getElementById("head"), list = document.getElementById("list");
+async function call(action, body) {
+  const r = await fetch(`${API}/api/${secret}/${action}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}) });
+  if (!r.ok) throw new Error(r.status === 404 ? "This link is not valid." : "Something went wrong (" + r.status + ").");
+  return r.json();
+}
+function el(tag, props, ...kids) { const e = Object.assign(document.createElement(tag), props || {}); e.append(...kids); return e; }
+async function load() {
+  try {
+    const data = await call("review_list");
+    head.textContent = `${data.clips.length} clips waiting · mode: ${data.mode}`;
+    list.replaceChildren(...data.clips.map((c) => {
+      const card = el("div", { className: "c" });
+      const act = (status) => async (ev) => {
+        card.querySelectorAll("button").forEach((b) => (b.disabled = true));
+        try { await call("decide", { clip_ids: [c.id], status }); card.remove(); head.textContent = `${list.children.length} clips waiting · mode: ${data.mode}`; }
+        catch (e) { alert(e.message); card.querySelectorAll("button").forEach((b) => (b.disabled = false)); }
+      };
+      card.append(
+        el("video", { controls: true, preload: "none", poster: c.cover || "", src: c.video || "" }),
+        el("p", {}, el("b", { textContent: c.hook })),
+        el("p", { textContent: c.caption }),
+        el("p", { textContent: `${c.campaign} · ${c.seconds}s · score ${c.score} · ${c.why}` }),
+        el("div", { className: "row" },
+          el("button", { className: "y", textContent: "Approve", onclick: act("approved") }),
+          el("button", { className: "n", textContent: "Reject", onclick: act("rejected") })));
+      return card;
+    }));
+    if (!data.clips.length) list.append(el("p", { textContent: "Nothing to review.", style: "padding:14px" }));
+  } catch (e) { head.textContent = e.message; }
+}
+load();
+</script>
+</html>
