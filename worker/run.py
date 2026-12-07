@@ -49,10 +49,18 @@ def oidc_token() -> str:
     return _oidc["token"]
 
 
-def api(action, body=None):
-    if SECRET:
-        return http(f"{API}/api/{SECRET}/{action}", body or {})
-    return http(f"{API}/api/oidc/{action}", body or {}, headers={"x-github-oidc": oidc_token()})
+def api(action, body=None, tries=3):
+    """Call the service. A slow or dropped response is retried, since the service can be slow to wake."""
+    for attempt in range(tries):
+        try:
+            if SECRET:
+                return http(f"{API}/api/{SECRET}/{action}", body or {}, timeout=40)
+            return http(f"{API}/api/oidc/{action}", body or {}, headers={"x-github-oidc": oidc_token()}, timeout=40)
+        except (TimeoutError, urllib.error.URLError, ConnectionError) as e:
+            if attempt == tries - 1:
+                raise
+            print(f"api {action}: {type(e).__name__}, retrying")
+            time.sleep(3 * (attempt + 1))
 
 
 def configured() -> bool:
