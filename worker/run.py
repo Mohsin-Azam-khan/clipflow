@@ -15,7 +15,7 @@ import urllib.request
 from pathlib import Path
 
 API = os.environ.get("CLIPFLOW_URL", "").rstrip("/")       # https://<ref>.supabase.co/functions/v1/clipflow
-SECRET = os.environ.get("CLIPFLOW_SECRET", "")
+SECRET = os.environ.get("CLIPFLOW_SECRET", "")           # optional; GitHub Actions signs in with its identity token
 BUFFER_KEY = os.environ.get("BUFFER_API_KEY", "")
 MAX_JOBS = int(os.environ.get("MAX_JOBS", "2"))
 
@@ -28,12 +28,35 @@ def http(url, body=None, headers=None, method=None, timeout=120):
         with urllib.request.urlopen(req, timeout=timeout) as r:
             raw = r.read()
     except urllib.error.HTTPError as e:
-        raise RuntimeError(f"HTTP {e.code} from {url.split('?')[0].replace(SECRET, '***')}: {e.read()[:300]!r}") from None
+        where = url.split("?")[0]
+        if SECRET:
+            where = where.replace(SECRET, "***")
+        raise RuntimeError(f"HTTP {e.code} from {where}: {e.read()[:300]!r}") from None
     return json.loads(raw) if raw else {}
 
 
+_oidc = {"token": "", "at": 0.0}
+
+
+def oidc_token() -> str:
+    """GitHub Actions identity token (valid a few minutes, so it is refreshed every 2 minutes)."""
+    url, bearer = os.environ.get("ACTIONS_ID_TOKEN_REQUEST_URL"), os.environ.get("ACTIONS_ID_TOKEN_REQUEST_TOKEN")
+    if not url or not bearer:
+        return ""
+    if time.time() - _oidc["at"] > 120:
+        _oidc["token"] = http(f"{url}&audience=clipflow", headers={"Authorization": f"Bearer {bearer}"})["value"]
+        _oidc["at"] = time.time()
+    return _oidc["token"]
+
+
 def api(action, body=None):
-    return http(f"{API}/api/{SECRET}/{action}", body or {})
+    if SECRET:
+        return http(f"{API}/api/{SECRET}/{action}", body or {})
+    return http(f"{API}/api/oidc/{action}", body or {}, headers={"x-github-oidc": oidc_token()})
+
+
+def configured() -> bool:
+    return bool(API and (SECRET or os.environ.get("ACTIONS_ID_TOKEN_REQUEST_URL")))
 
 
 # ---------- posting through Buffer ----------
@@ -175,9 +198,9 @@ def make_clips():
 
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else "peek"
-    if not API or not SECRET:
+    if not configured():
         # Not set up yet: finish quietly so the hourly run does not report a failure.
-        print("CLIPFLOW_SECRET is not set in this repository's secrets yet; nothing to do")
+        print("no GitHub identity token and no CLIPFLOW_SECRET; nothing to do")
         out = os.environ.get("GITHUB_OUTPUT")
         if out and cmd == "peek":
             with open(out, "a") as f:

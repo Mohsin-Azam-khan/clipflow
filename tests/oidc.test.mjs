@@ -1,0 +1,26 @@
+import assert from "node:assert/strict";
+import { verifyGithubOidc } from "../supabase/functions/clipflow/oidc.ts";
+const enc = (o) => Buffer.from(typeof o === "string" ? o : JSON.stringify(o)).toString("base64url");
+const { publicKey, privateKey } = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+const jwk = { ...(await crypto.subtle.exportKey("jwk", publicKey)), kid: "k1" };
+const keys = async () => [jwk];
+const sign = async (claims, kid = "k1", key = privateKey) => {
+  const head = `${enc({ alg: "RS256", typ: "JWT", kid })}.${enc(claims)}`;
+  return `${head}.${Buffer.from(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(head))).toString("base64url")}`;
+};
+const now = Math.floor(Date.now() / 1000);
+const good = { iss: "https://token.actions.githubusercontent.com", aud: "clipflow", repository: "Mohsin-Azam-khan/clipflow", exp: now + 300, nbf: now - 5 };
+const want = { audience: "clipflow", repository: "mohsin-azam-khan/clipflow" };
+assert.equal((await verifyGithubOidc(await sign(good), want, keys)).repository, "Mohsin-Azam-khan/clipflow");
+const bad = async (claims, why, kid, key) => assert.rejects(async () => verifyGithubOidc(await sign(claims, kid, key), want, keys), new RegExp(why));
+await bad({ ...good, repository: "attacker/clipflow" }, "wrong repository");
+await bad({ ...good, aud: "other" }, "wrong audience");
+await bad({ ...good, iss: "https://evil.example" }, "wrong issuer");
+await bad({ ...good, exp: now - 600 }, "expired");
+await bad(good, "unknown signing key", "k2");
+const other = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+await bad(good, "bad signature", "k1", other.privateKey);
+await assert.rejects(() => verifyGithubOidc("", want, keys), /malformed/);
+const t = await sign(good); const p = t.split("."); p[1] = enc({ ...good, repository: "mohsin-azam-khan/clipflow", aud: "clipflow", extra: 1 });
+await assert.rejects(() => verifyGithubOidc(p.join("."), want, keys), /bad signature/);
+console.log("ALL OIDC TESTS PASSED");

@@ -26,8 +26,9 @@ Built to run on free tiers.
 1. Supabase: run `schema.sql`, create a public storage bucket named `clips`, deploy the function
    with JWT verification off, and add a `connector_secret` row to `settings`.
 2. Set `CLIPFLOW_URL` in `.github/workflows/clipflow.yml` to `https://<project-ref>.supabase.co/functions/v1/clipflow`
-3. GitHub repo secrets: `CLIPFLOW_SECRET` (same value as `connector_secret`), `BUFFER_API_KEY`,
-   and optionally `ANTHROPIC_API_KEY`.
+3. The worker signs in with its GitHub Actions identity token (the function only accepts the
+   repository named in `WORKER_REPO`), so it needs no secret. Repo secrets: `BUFFER_API_KEY` for
+   posting, and optionally `ANTHROPIC_API_KEY`.
 4. Connector URL for Claude: `CLIPFLOW_URL/mcp/<secret>`
 5. Review page: host `review/index.html` with `__CLIPFLOW_URL__` replaced, open it as `page/#<secret>`.
 

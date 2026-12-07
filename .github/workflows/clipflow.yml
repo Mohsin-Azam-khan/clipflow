@@ -11,10 +11,10 @@ concurrency:
 
 permissions:
   contents: read
+  id-token: write        # lets the job prove to the service which repository it runs in
 
 env:
   CLIPFLOW_URL: https://vqiadgmaquarrcxzxdyy.supabase.co/functions/v1/clipflow
-  CLIPFLOW_SECRET: ${{ secrets.CLIPFLOW_SECRET }}
 
 jobs:
   run:

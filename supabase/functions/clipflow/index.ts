@@ -3,8 +3,12 @@
 import postgres from "npm:postgres@3.4.5";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { handle } from "./core.ts";
+import { verifyGithubOidc } from "./oidc.ts";
 
 const BUCKET = "clips";
+// The only repository whose GitHub Actions jobs may act as the worker.
+const WORKER_REPO = Deno.env.get("WORKER_REPO") ?? "Mohsin-Azam-khan/clipflow";
+const WORKER_ACTIONS = ["peek", "next_job", "save_transcript", "upload_url", "add_clip", "source_done", "source_failed", "due_post", "record_post", "purge"];
 const url = Deno.env.get("SUPABASE_URL")!;
 const pg = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2, idle_timeout: 20 });
 const supa = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
@@ -26,4 +30,23 @@ const deps = {
   reviewPage: Deno.env.get("REVIEW_PAGE") ?? undefined,
 };
 
-Deno.serve((req) => handle(req, deps));
+const deny = (message: string) =>
+  new Response(JSON.stringify({ error: message }), { status: 401, headers: { "content-type": "application/json" } });
+
+Deno.serve(async (req) => {
+  // Worker route: /api/oidc/<action>, authenticated by a GitHub Actions identity token.
+  const u = new URL(req.url);
+  const m = u.pathname.match(/\/api\/oidc\/([\w-]+)$/);
+  if (m) {
+    if (!WORKER_ACTIONS.includes(m[1])) return deny("not a worker action");
+    try {
+      await verifyGithubOidc(req.headers.get("x-github-oidc") ?? "", { audience: "clipflow", repository: WORKER_REPO });
+    } catch (e) {
+      return deny("unauthorized: " + String((e as Error).message ?? e));
+    }
+    const secret = (await deps.sql("select value from settings where key='connector_secret'"))[0].value;
+    u.pathname = u.pathname.replace(/\/api\/oidc\//, `/api/${secret}/`);
+    return handle(new Request(u.toString(), { method: req.method, headers: { "content-type": "application/json" }, body: await req.text() }), deps);
+  }
+  return handle(req, deps);
+});
